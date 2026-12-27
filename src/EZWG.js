@@ -194,11 +194,22 @@ class EZWG {
         // createRenderPipelineAsync / createComputePipelineAsync instead: the same
         // pipelines, and the page stays alive meanwhile.
         //
-        // OFF FOR THE GAME, ON PURPOSE. The game's world is EZ_EXAMPLE the moment it is
-        // made, and that freeze is all that has ever kept every key, click and timer of
-        // the page away from an engine half way through init(). Only THE INTRO's world
-        // (Ex9_Stimmings2.js) turns it on: nothing but the intro ever holds that engine.
+        // OFF BY DEFAULT. A world is EZ_EXAMPLE the moment it is made, and the freeze was
+        // all that kept every key, click and timer of the page away from an engine half
+        // way through init(). On for THE INTRO's world (Ex9_Stimmings2.js - nothing but the
+        // intro ever holds that engine) and, since THE LOADING BAR, for every game world:
+        // index2.html's loadExample() turns it on only under THE WORLD CURTAIN, which takes
+        // the mouse, while worldControlsOff() takes the keys and worldChangeBooked() refuses a
+        // second world until this one's loop is running.
         this.ASYNC_PIPELINES = this.config.ASYNC_PIPELINES === true;
+
+        // THE LOADING BAR'S STAGES. A function( stage, info ) the page may set before
+        // init(): told 'gpu' (the adapter and device), 'render' and 'compute' (each
+        // pipeline's compile - info.key names its shader text, so the page can tell a
+        // compile it has seen before, which the GPU's shader cache makes ~50x quicker),
+        // 'upload' (everything after the compiles) and 'ready'. Pure UI: a throw out of it
+        // is swallowed, and nothing it returns is read.
+        this.INIT_PROGRESS = null;
 
         this.FRAG_PIXEL_MODE =  this.config.FRAG_PIXEL_MODE;
             this.FRAG_PIXEL_PER_COMP = 1;   // defualt is 1 and it's not specifiable from the constructor it gets generated
@@ -452,8 +463,8 @@ class EZWG {
 
         // -- WHAT SHAPE THE KINGS ARE IN -----------------------------------------
         // THREE more u32s per team, right behind the king words: which form that
-        // team's king is wearing and how full his channels are, for the KINGS
-        // panel on the left of the screen (THE KINGS PANEL in index2.html). Team
+        // team's king is wearing and how full his channels are, for the
+        // king bars on the relic HUD (THE KINGS PANEL in index2.html). Team
         // T's three start at KING_VITALS_INDEX + 3*(T-1).
         //
         // Written by the SAME cell, in the SAME branch, as that team's king word
@@ -986,6 +997,7 @@ class EZWG {
             console.log('isogsodo')
         }
 
+        this.initStage( 'gpu' );
         const adapter = await navigator.gpu.requestAdapter({  powerPreference: 'high-performance' });//await this.getPreferredAdapter();//
         if (!adapter) {
             this._createNoWebGPUCanvas()
@@ -1287,7 +1299,7 @@ class EZWG {
                 fn EZ_helper_cellIndexChkRel(cell: vec2u, ogcx: u32, ogcy: u32, chk: u32) -> u32 {
                     var nuCellX: u32 = cell.x + (ogcx*chk);
                     var nuCellY: u32 = cell.y + (ogcy*chk);
-                    return ((nuCellY+u32(grid.y)) % u32(grid.y)) * u32(grid.x) + ((nuCellX+u32(grid.x)) % u32(grid.x));
+                    return ((nuCellY + ${this.GRID_SIZE}u) % ${this.GRID_SIZE}u) * ${this.GRID_SIZE}u + ((nuCellX + ${this.GRID_SIZE}u) % ${this.GRID_SIZE}u);
                 }
 
                 // Use any X,Y, deltaX, deltaY, attribute
@@ -1296,7 +1308,7 @@ class EZWG {
                     var eey: u32 = u32(( i32(y) + dy) + ${this.CHUNK_SIZE}) % ${this.CHUNK_SIZE};
                     var ocxx: u32 = u32( x / ${this.CHUNK_SIZE} );
                     var ocyy: u32 = u32( y / ${this.CHUNK_SIZE} );
-                    return EZ_STATE_IN[ att * u32( grid.x * grid.y ) + EZ_helper_cellIndexChkRel( vec2( eex, eey ), ocxx, ocyy, ${this.CHUNK_SIZE}u )  ];
+                    return EZ_STATE_IN[ att * ${this.TOTAL_CELLS}u + EZ_helper_cellIndexChkRel( vec2( eex, eey ), ocxx, ocyy, ${this.CHUNK_SIZE}u )  ];
                 }
 
                 
@@ -1347,9 +1359,9 @@ class EZWG {
                     const CHUNKS_ACROSS: u32 = ${this.CHUNKS_ACROSS}u;
                     const EZ_CHUNK_SIZE: u32 = ${this.CHUNK_SIZE}u;
                     var EZ_FRAG_PPC: u32 = ${this.FRAG_PIXEL_PER_COMP}u;  //FRAG_PIXEL_PER_COMP
-                    let EZ_CELLS_ACROSS_X: u32 = u32( grid.x );
-                    let EZ_CELLS_ACROSS_Y: u32 = u32( grid.y );
-                    let EZ_TOTAL_CELLS = EZ_CELLS_ACROSS_X * EZ_CELLS_ACROSS_Y;
+                    const EZ_CELLS_ACROSS_X: u32 = ${this.GRID_SIZE}u;
+                    const EZ_CELLS_ACROSS_Y: u32 = ${this.GRID_SIZE}u;
+                    const EZ_TOTAL_CELLS: u32 = ${this.TOTAL_CELLS}u;
 
                     // Global grid counting each component as a cell
                         // now used in another context
@@ -1439,7 +1451,7 @@ class EZWG {
                 fn EZ_helper_cellIndexChkRel(cell: vec2u, ogcx: u32, ogcy: u32, chk: u32) -> u32 {
                     var nuCellX: u32 = cell.x + (ogcx*chk);
                     var nuCellY: u32 = cell.y + (ogcy*chk);
-                    return ((nuCellY+u32(grid.y)) % u32(grid.y)) * u32(grid.x) + ((nuCellX+u32(grid.x)) % u32(grid.x));
+                    return ((nuCellY + ${this.GRID_SIZE}u) % ${this.GRID_SIZE}u) * ${this.GRID_SIZE}u + ((nuCellX + ${this.GRID_SIZE}u) % ${this.GRID_SIZE}u);
                 }
 
                 // Use any X,Y, deltaX, deltaY, attribute
@@ -1448,7 +1460,7 @@ class EZWG {
                     var eey: u32 = u32(( i32(y) + dy) + ${this.CHUNK_SIZE}) % ${this.CHUNK_SIZE};
                     var ocxx: u32 = u32( x / ${this.CHUNK_SIZE} );
                     var ocyy: u32 = u32( y / ${this.CHUNK_SIZE} );
-                    return EZ_STATE_IN[ att * u32( grid.x * grid.y ) + EZ_helper_cellIndexChkRel( vec2( eex, eey ), ocxx, ocyy, ${this.CHUNK_SIZE}u )  ];
+                    return EZ_STATE_IN[ att * ${this.TOTAL_CELLS}u + EZ_helper_cellIndexChkRel( vec2( eex, eey ), ocxx, ocyy, ${this.CHUNK_SIZE}u )  ];
                 }
 
                 
@@ -1626,9 +1638,9 @@ class EZWG {
                     const CHUNKS_ACROSS: u32 = ${this.CHUNKS_ACROSS}u;
                     const EZ_CHUNK_SIZE: u32 = ${this.CHUNK_SIZE}u;
                     var EZ_FRAG_PPC: u32 = ${this.FRAG_PIXEL_PER_COMP}u;  //FRAG_PIXEL_PER_COMP
-                    var EZ_CELLS_ACROSS_X: u32 = CHUNKS_ACROSS * EZ_CHUNK_SIZE;
-                    var EZ_CELLS_ACROSS_Y: u32 = CHUNKS_ACROSS * EZ_CHUNK_SIZE;
-                    let EZ_TOTAL_CELLS = EZ_CELLS_ACROSS_X * EZ_CELLS_ACROSS_Y;
+                    const EZ_CELLS_ACROSS_X: u32 = ${this.GRID_SIZE}u;
+                    const EZ_CELLS_ACROSS_Y: u32 = ${this.GRID_SIZE}u;
+                    const EZ_TOTAL_CELLS: u32 = ${this.TOTAL_CELLS}u;
 
                     // Global grid counting each component as a cell
                     var EZ_RAW_COL: u32 = u32(floor(fragCoord.x)) / 1;                                  // TODO the CURRENT_ZOOM in stimmings doesn't effect the VERTEX version of this variable
@@ -1691,6 +1703,7 @@ class EZWG {
 
 
 		// Create the shader that will render the cells.
+		this.initStage( 'render', { key: EZWG.textKey( cellShaderWSGL ) } );
 		const cellShaderModule = this.device.createShaderModule({
 			label: "Cell shader",
 			code: cellShaderWSGL
@@ -1782,11 +1795,24 @@ class EZWG {
 			// 	return ((cell.y+u32(grid.y)) % u32(grid.y)) * u32(grid.x) + ((cell.x+u32(grid.x)) % u32(grid.x));
 			// }
 
+            // ── THE CELL ADDRESS IS COMPILE-TIME ARITHMETIC ──────────────────
+            // The grid's size used to be read out of the 'grid' uniform here -
+            // u32( grid.x ), u32( grid.y ), u32( grid.x * grid.y ) - which made every
+            // one of the ~350 EZ_CELL_VAL calls a cell makes per tick pay two
+            // INTEGER MODULOS BY A RUNTIME VALUE (tens of instructions each: no GPU
+            // has an integer divider) plus float conversions. The uniform is always
+            // [ GRID_SIZE, GRID_SIZE ] (see where it is written below), so these are
+            // the same numbers as compile-time constants: the compiler turns every
+            // "% 512u" into "& 511u" and the multiply into a shift. Same index, same
+            // word, for every x, dx, y, dy, att - the sim is bit-identical, it is
+            // just cheaper to address. The three preludes (both fragment variants
+            // and this one) say the same thing; keep them in step.
+            //
             // Confines to a chunk location
             fn EZ_helper_cellIndexChkRel(cell: vec2u, ogcx: u32, ogcy: u32, chk: u32) -> u32 {
                 var nuCellX: u32 = cell.x + (ogcx*chk);
                 var nuCellY: u32 = cell.y + (ogcy*chk);
-				return ((nuCellY+u32(grid.y)) % u32(grid.y)) * u32(grid.x) + ((nuCellX+u32(grid.x)) % u32(grid.x));
+				return ((nuCellY + ${this.GRID_SIZE}u) % ${this.GRID_SIZE}u) * ${this.GRID_SIZE}u + ((nuCellX + ${this.GRID_SIZE}u) % ${this.GRID_SIZE}u);
 			}
 
             // Use any X,Y, deltaX, deltaY, attribute
@@ -1796,7 +1822,7 @@ class EZWG {
                 var eey: u32 = u32(( i32(y) + dy) + ${this.CHUNK_SIZE}) % ${this.CHUNK_SIZE};
                 var ocxx: u32 = u32( x / ${this.CHUNK_SIZE} );
                 var ocyy: u32 = u32( y / ${this.CHUNK_SIZE} );
-                return EZ_STATE_IN[ att * u32( grid.x * grid.y ) + EZ_helper_cellIndexChkRel( vec2( eex, eey ), ocxx, ocyy, ${this.CHUNK_SIZE}u )  ];
+                return EZ_STATE_IN[ att * ${this.TOTAL_CELLS}u + EZ_helper_cellIndexChkRel( vec2( eex, eey ), ocxx, ocyy, ${this.CHUNK_SIZE}u )  ];
             }
 
             // Use any X,Y, deltaX, deltaY, attribute
@@ -1813,7 +1839,7 @@ class EZWG {
 
             // This old version still works somehow?
             // fn EZ_GET_CELL(x: u32, y: u32, att: u32, ocx: u32, ocy: u32 ) -> f32 {
-			// 	  return EZ_STATE_IN[ att * u32( grid.x * grid.y ) + EZ_helper_cellIndexChkRel( vec2( (x+`+this.CHUNK_SIZE+`u)%`+this.CHUNK_SIZE+`u,(y+`+this.CHUNK_SIZE+`u)%`+this.CHUNK_SIZE+`u ), ocx, ocy, `+this.CHUNK_SIZE+`u )  ];
+			// 	  return EZ_STATE_IN[ att * ${this.TOTAL_CELLS}u + EZ_helper_cellIndexChkRel( vec2( (x+`+this.CHUNK_SIZE+`u)%`+this.CHUNK_SIZE+`u,(y+`+this.CHUNK_SIZE+`u)%`+this.CHUNK_SIZE+`u ), ocx, ocy, `+this.CHUNK_SIZE+`u )  ];
 			// }
             
             fn EZ_RAND( seed: u32 ) -> f32 {
@@ -2037,9 +2063,9 @@ class EZWG {
                 const EZ_CELL_VALS: u32  = ${this.CELL_VALS}u;
                 const EZ_CHUNKS_ACROSS: u32 = ${this.CHUNKS_ACROSS}u;
                 const EZ_CHUNK_SIZE: u32 = ${this.CHUNK_SIZE}u;
-                let EZ_CELLS_ACROSS_X: u32 = u32( grid.x );
-                let EZ_CELLS_ACROSS_Y: u32 = u32( grid.y );
-                let EZ_TOTAL_CELLS = EZ_CELLS_ACROSS_X * EZ_CELLS_ACROSS_Y;
+                const EZ_CELLS_ACROSS_X: u32 = ${this.GRID_SIZE}u;
+                const EZ_CELLS_ACROSS_Y: u32 = ${this.GRID_SIZE}u;
+                const EZ_TOTAL_CELLS: u32 = ${this.TOTAL_CELLS}u;
   
                 let EZX = EZ_CELL.x;
                 let EZY = EZ_CELL.y;                                //  old version
@@ -2061,6 +2087,7 @@ class EZWG {
 		`;
   
 		// Create the compute shader that will process the game of life simulation.
+		this.initStage( 'compute', { key: EZWG.textKey( simulationWSGLCode ) } );
 		const simulationShaderModule = this.device.createShaderModule({
 			label: "Life simulation shader",
 			code: simulationWSGLCode
@@ -2077,6 +2104,7 @@ class EZWG {
 		};
 		this.simulationPipeline = this.ASYNC_PIPELINES ? await this.device.createComputePipelineAsync( simulationPipelineDesc )
 		                                               : this.device.createComputePipeline( simulationPipelineDesc );
+		this.initStage( 'upload' );
 
 		// Create a uniform buffer that describes the grid.
 		var uniformArray;
@@ -2400,7 +2428,14 @@ class EZWG {
 
 
         this.loaded = true;
+        this.initStage( 'ready' );
         //and call back?
+    }
+
+    // THE LOADING BAR'S STAGES - see INIT_PROGRESS in the constructor.
+    initStage( stage, info ){
+        if( typeof this.INIT_PROGRESS !== 'function' ){ return; }
+        try{ this.INIT_PROGRESS( stage, info || {} ); }catch( e ){ console.warn( 'INIT_PROGRESS threw at', stage, e ); }
     }
 
     //  ══════════════════  PAUSE / SINGLE STEP  ══════════════════
@@ -3289,7 +3324,8 @@ class EZWG {
     //  can both see the move and agree on it. No cell can search the map for him, so the
     //  second one goes out in the same team's block, KING_X / KING_Y.
     //
-    //  It is the one input made from a readback, and it is EXACT rather than a tick stale,
+    //  It is one of the two inputs made from a readback (the other is KING_FELL, below,
+    //  under the same three rules), and it is EXACT rather than a tick stale,
     //  because of where it is taken: here, the moment this pass's inputs are put together,
     //  and no pass is ever encoded while the last one's readback is still out
     //  (READ_SFX_BUFFER_BUSY gates run()). So the king word just handled IS where he
@@ -3311,6 +3347,33 @@ class EZWG {
             if( !cell ){ continue; }
             this.liveInput[ EZWG.playerSlot( t, EZWG.PIN.KING_X ) ] = cell.x;
             this.liveInput[ EZWG.playerSlot( t, EZWG.PIN.KING_Y ) ] = cell.y;
+        }
+    }
+
+    //  ══════════  THE FALLEN KING'S TEAM OWNS NOTHING - THE FLAG  ══════════
+    //
+    //  When a team's king falls, everything on that team but the gravestone goes to team
+    //  0 (THE FALLEN KING'S TEAM OWNS NOTHING in stimmings_compute.wgsl). No cell can see
+    //  the death - it happens in one invocation, anywhere on the map, and the grid keeps
+    //  no team-wide state - so it goes out to every cell as KING_FELL in that team's block.
+    //
+    //  The second input made from a readback, held to the same three rules as the king's
+    //  cell above. EXACT: the death word of tick N is handled before pass N+1 is put
+    //  together (READ_SFX_BUFFER_BUSY gates run()), so the flag rises on the very next
+    //  pass, every time. CHECKED: nothing needs checking - the flag can only take away a
+    //  team, never give one, and it only rises off the shader's own provenance test
+    //  (status 2, KING POSITION GOES OUT). LOGGED: a standing slot, written every tick, so
+    //  the log holds the one change from 0 to 1, a replay raises it on the same tick, and a
+    //  save carries it. Before applyReplayInput(), so a replay drives it out of its log -
+    //  which is also why every log from before it replays as it always did: it never
+    //  mentions the slot, so the slot is 0 and not one branch takes a different path.
+    //
+    //  kingFellInputFor( team ) in index2.html answers it off currentKingTracks' latch,
+    //  which a world change resets (applyGameMeta) and a load restores from the meta.
+    stageKingFell(){
+        if( typeof kingFellInputFor !== 'function' ){ return; }
+        for(let t = 1; t <= EZWG.PLAYER_TEAMS; t++){
+            this.liveInput[ EZWG.playerSlot( t, EZWG.PIN.KING_FELL ) ] = kingFellInputFor( t ) ? 1 : 0;
         }
     }
 
@@ -3944,11 +4007,13 @@ class EZWG {
             // MARKER. So does a right-button drag that moved the camera with king
             // mode off - see THE CAMERA PAN, AS AN INPUT - a '9' (THE SPECIAL
             // MOMENT, AS AN INPUT), and the king's cell that goes out with a relic
-            // drop that moves him (THE KING'S TELEPORT).
+            // drop that moves him (THE KING'S TELEPORT), and whether each team's king has
+            // fallen (THE FALLEN KING'S TEAM OWNS NOTHING).
             this.stageWisdomPress();
             this.stageCameraPan();
             this.stageSpecialMoment();
             this.stageRelicDropKing();
+            this.stageKingFell();
 
             // ── RENDER-ONLY SLOTS ARE ZEROED FOR THE SIM ─────────────────────
             // These belong to the DRAW, or to the one player sitting at this
@@ -4844,6 +4909,19 @@ class EZWG {
         this.liveInput[ 20 ] = chFlash ? chFlash[0] : 0;
         this.liveInput[ 21 ] = chFlash ? chFlash[1] : 0;
 
+        // -- THE GHOST'S TOUCH -----------------------------------------------
+        // The grey puffs round the mouse once this screen's king has fallen: a
+        // flat list of [ x, y, radius, strength ] per puff, or null. The page owns
+        // them (ghostTouchForFrame in index2.html) and works them out per DRAWN
+        // FRAME on the wall clock - they dissipate while the sim is stopped too.
+        // VIEW slots: zeroed for every compute pass, never logged.
+        const ghost = ( typeof ghostTouchForFrame === 'function' ) ? ghostTouchForFrame( this ) : null;
+        const ghostN = ghost ? Math.min( EZWG.GHOST_TOUCH_POINTS, Math.floor( ghost.length / 4 ) ) : 0;
+        this.liveInput[ EZWG.VIEW_SLOT_GHOST ] = ghostN;
+        for(let k = 0; k < 4 * EZWG.GHOST_TOUCH_POINTS; k++){
+            this.liveInput[ EZWG.VIEW_SLOT_GHOST + 1 + k ] = ( k < 4 * ghostN ) ? ghost[k] : 0;
+        }
+
         // Where the mouse has dragged to as of THIS frame. Paused this is the
         // only thing keeping the selection box under the cursor at all, since
         // run() is not being called - see sampleLiveDrag.
@@ -5069,7 +5147,12 @@ class EZWG {
             // somebody is sat reading the inspector it belongs to. Render only, so
             // it costs GPU and nothing else, and closing the inspector, turning HELP
             // off or switching to scent mode 2 each end it immediately.
-            || ( typeof channelFlashAnimating === 'function' && channelFlashAnimating() );
+            || ( typeof channelFlashAnimating === 'function' && channelFlashAnimating() )
+
+            // The ghost's touch: its puffs dissipate on the wall clock after the
+            // button comes up, so the loop runs on until the last has gone - and
+            // then stops on its own, its final frame rubbing the last grey out.
+            || ( typeof ghostTouchAnimating === 'function' && ghostTouchAnimating() );
     }
 
     // ── ARROW-KEY PAN: the only way in ──────────────────────────────────────
@@ -5912,11 +5995,14 @@ class EZWG {
                          //   (THE CAMERA PAN, AS AN INPUT). Read by the CPU (THE OBJECTIVES), not the shader
         KING_X:    25,   // where this team's king stands as the pass begins (EZX), sent with a relic
         KING_Y:    26,   //   drop that moves him - see THE KING'S TELEPORT, stageRelicDropKing(). EZY, y UP
-        MOMENT:    27    // ONE-SHOT - a '9' landed this tick: this player marked a SPECIAL MOMENT (THE
+        MOMENT:    27,   // ONE-SHOT - a '9' landed this tick: this player marked a SPECIAL MOMENT (THE
                          //   SPECIAL MOMENT, AS AN INPUT). Read by the CPU (THE SPECIAL MOMENTS in
                          //   index2.html), not the shader
+        KING_FELL: 28    // 1 once this team's king has fallen (a standing instruction, never a one-shot):
+                         //   every cell on this team but a gravestone goes to team 0 - see THE FALLEN
+                         //   KING'S TEAM OWNS NOTHING, stageKingFell()
     };
-    static PLAYER_SLOTS_USED = 28;
+    static PLAYER_SLOTS_USED = 29;
 
     //  ── WHAT A CLICK COVERS ─────────────────────────────────────────────────
     //  DRAG_X0..DRAG_Y1 are two corners, and SHAPE says what they mean. BOX is the
@@ -6076,6 +6162,17 @@ class EZWG {
     static VIEW_SLOT_WIS_STATE = 32;
     static VIEW_SLOT_SHAPE     = 33;   // what the drag being pulled out will cover - EZWG.CLICK_SHAPE
 
+    //  THE GHOST'S TOUCH - the grey puffs round the mouse while this screen's king
+    //  has fallen (ghostTouchForFrame in index2.html, the fragment shader's THE
+    //  GHOST'S TOUCH). Slot 34 is how many puffs are up (0: none, and the shader
+    //  skips the lot), then GHOST_TOUCH_POINTS of four slots each from 35: the
+    //  puff's world x and y (fractional cells, y up - the shader's worldXf / worldYf),
+    //  its radius in cells, its strength 0-1. Stamped by every draw, like the
+    //  channel flash, and VIEW like the rest: render only, zeroed for every pass.
+    static VIEW_SLOT_GHOST     = 34;
+    static GHOST_TOUCH_POINTS  = 8;
+    static GHOST_TOUCH_SLOTS   = Array.from( { length: 1 + 4 * EZWG.GHOST_TOUCH_POINTS }, ( _, i ) => EZWG.VIEW_SLOT_GHOST + i );
+
     //  ── SLOTS THE SIMULATION NEVER SEES ────────────────────────────────────
     //  liveInput is one buffer shared by the compute pass and the draws, so some
     //  of it is camera and UI. Those slots are neither RECORDED into the input log
@@ -6102,6 +6199,8 @@ class EZWG {
     //    30-32   that team's wisdom marker                   - VIEW
     //    33      what the drag being pulled out will cover   - VIEW (the shape
     //            the sim acts on goes into the player's block with the click)
+    //    34-66   the ghost's touch: the grey puffs round the mouse after this
+    //            screen's king has fallen                   - VIEW (GHOST_TOUCH_SLOTS)
     //
     //  Every one of them except 7-10 is also ZEROED before every compute pass
     //  (INPUT_SLOT_ZEROED_FOR_COMPUTE), which is what makes "render only" a fact
@@ -6110,10 +6209,13 @@ class EZWG {
     //  ⚠ IF YOU MAKE ONE OF THESE SIM-VISIBLE, TAKE IT OUT OF HERE. The failure is
     //  silent: replays drift instead of erroring. Everything NOT listed is logged,
     //  so a new sim slot is captured automatically - the list is deliberately a
-    //  denylist for exactly that reason.
-    static INPUT_SLOT_RENDER_ONLY = [ 0, 1, 2, 3, 4, 7, 8, 9, 10, 13, 14, 16, 17, 18, 19, 20, 21, 30, 31, 32, 33 ];
+    //  denylist for exactly that reason. (34-66 were never written before the
+    //  ghost's touch, so no log in any save holds an entry for one.)
+    static INPUT_SLOT_RENDER_ONLY = [ 0, 1, 2, 3, 4, 7, 8, 9, 10, 13, 14, 16, 17, 18, 19, 20, 21, 30, 31, 32, 33 ]
+                                    .concat( EZWG.GHOST_TOUCH_SLOTS );
 
-    static INPUT_SLOT_ZEROED_FOR_COMPUTE = [ 0, 1, 2, 3, 4, 13, 14, 16, 17, 18, 19, 20, 21, 30, 31, 32, 33 ];
+    static INPUT_SLOT_ZEROED_FOR_COMPUTE = [ 0, 1, 2, 3, 4, 13, 14, 16, 17, 18, 19, 20, 21, 30, 31, 32, 33 ]
+                                           .concat( EZWG.GHOST_TOUCH_SLOTS );
 
     //  How many times a failed sfx/census map is re-attempted before the world is
     //  stopped. Three is chosen to be obviously more than a transient hiccup and
@@ -6517,6 +6619,20 @@ class EZWG {
         catch( e ){
             return { ok: false, meta: null, why: 'JSON parse failed: ' + e.message };
         }
+    }
+
+    //  A short name for a long text - THE LOADING BAR'S STAGES name each shader by it, so
+    //  the page can tell a compile it has seen before. FNV-1a over the UTF-16 units, and
+    //  the length: two shaders that differ anywhere come out different (bar a 1 in 4
+    //  billion clash, which would only make the bar guess wrong). ~1 ms for a shader.
+    static textKey( text ){
+        const s = '' + text;
+        let h = 0x811c9dc5;
+        for( let i = 0; i < s.length; i++ ){
+            h ^= s.charCodeAt( i );
+            h = Math.imul( h, 0x01000193 );
+        }
+        return ( h >>> 0 ).toString( 16 ) + ':' + s.length;
     }
 
     //  How long the grid part of a save file is, given what the filename said.
